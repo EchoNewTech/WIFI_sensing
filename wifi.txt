@@ -1,0 +1,17 @@
+dokumentacja płytki: 
+https://docs.espressif.com/projects/esp-idf/en/release-v4.3/esp32/hw-reference/esp32/get-started-devkitc.html
+
+proj z git:
+https://github.com/StevenMHernandez/ESP32-CSI-Tool
+
+umiejscowienie na stacjo:  C:\Users\gosia\Documents\PlatformIO\Projects\WIFI_sensing
+
+board
+
+nadajnik: https://allegro.pl/oferta/mikrokomputer-devkitc-esp-wroom-32u-cp2102-usb-c-antena-2-4g-18442710848?utm_feed=aa34192d-eee2-4419-9a9a-de66b9dfae24&utm_content=supercena&utm_source=google&utm_medium=cpc&utm_campaign=_elktrk_komputery_akcesoria_pla_ss_sc&ev_adgr=cc-akcesoria-sc-ss&ev_campaign_id=22365097569&gad_source=1&gad_campaignid=22365097569&gclid=CjwKCAjwwpDQBhAuEiwAa-4Wo23sOtO7qWUzWrbqA8z9lYEcyVV0wiJwsZA9jSN90duJqE_4T5lKoRoCkfcQAvD_BwE
+
+odbiornik: https://allegro.pl/oferta/imz-plytka-deweloperska-esp32-s3-n8r2-nie-zlutowana-17250046473
+
+https://www.purepc.pl/sygnal-wi-fi-zamiast-kamer-postep-w-wykrywaniu-obecnosci-czlowieka-za-pomoca-fal
+
+https://allegro.pl/oferta/gotowy-modul-zasilania-akumulatorowego-do-esp32-3-3v-oraz-5v-li-ion-18650-17849282099
