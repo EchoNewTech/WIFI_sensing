@@ -13,6 +13,9 @@ const uint8_t WIFI_CHANNEL = 13;  // Kanał radiowy (nadajnik i odbiornik muszą
 // Każda podnośna to liczba zespolona (część rzeczywista i urojona -> 2 bajty).
 #define MAX_CSI_LEN 256 
 
+// Rozmiar bufora znakowego dla pojedynczej linii CSV
+#define UART_BUFFER_SIZE 2048 
+
 // ============================================================================
 // STRUKTURY DANYCH I KOLEJKI
 // ============================================================================
@@ -58,29 +61,43 @@ void csi_callback(void *ctx, wifi_csi_info_t *data) {
     xQueueSend(csi_queue, &pkt, 0); 
 }
 
-// Zadanie asynchroniczne formujące dane w standardzie CSV (łatwe parsowanie w Pythonie/MATLABie)
+// Zadanie asynchroniczne formujące dane w standardzie CSV
 void serialPrintTask(void *pvParameters) {
     csi_packet_t pkt;
+    
+    // Alokacja dużego bufora na stercie, aby nie "wysadzić" stosu zadania
+    char *out_buf = (char *)malloc(UART_BUFFER_SIZE);
+    if (out_buf == NULL) {
+        Serial.println("# ERROR: Brak pamięci RAM na bufor UART!");
+        vTaskDelete(NULL); // Zakończenie zadania w przypadku błędu
+    }
+
     for(;;) {
         if (xQueueReceive(csi_queue, &pkt, portMAX_DELAY)) {
+            int offset = 0;
             
-            // Format wyjściowy: Typ,Czas,RSSI,MAC,Długość,DaneCSI...
-            Serial.print("CSI,");
-            Serial.print(pkt.timestamp);
-            Serial.print(",");
-            Serial.print(pkt.rssi);
-            Serial.printf(",%02X:%02X:%02X:%02X:%02X:%02X,", 
-                  pkt.mac[0], pkt.mac[1], pkt.mac[2], pkt.mac[3], pkt.mac[4], pkt.mac[5]);
-            Serial.print(pkt.len);
-            
+            // Format wyjściowy: Typ,Czas,RSSI,MAC,Długość
+            offset += snprintf(out_buf + offset, UART_BUFFER_SIZE - offset, 
+                               "CSI,%lu,%d,%02X:%02X:%02X:%02X:%02X:%02X,%u", 
+                               pkt.timestamp, pkt.rssi, 
+                               pkt.mac[0], pkt.mac[1], pkt.mac[2], 
+                               pkt.mac[3], pkt.mac[4], pkt.mac[5], pkt.len);
+
             // Zrzut surowych podnośnych zespolonych
             for (int i = 0; i < pkt.len; i++) {
-                Serial.print(",");
-                Serial.print(pkt.csi_data[i]);
+                // Zabezpieczenie przed przepełnieniem bufora
+                if (UART_BUFFER_SIZE - offset < 8) {
+                    break; 
+                }
+                offset += snprintf(out_buf + offset, UART_BUFFER_SIZE - offset, ",%d", pkt.csi_data[i]);
             }
-            Serial.println(); // Zakończenie rekordu
+            
+            // Pojedyncze, szybkie wysłanie całej linii przez UART
+            Serial.println(out_buf); 
         }
     }
+    
+    free(out_buf); // Dla zachowania dobrych praktyk
 }
 
 // ============================================================================
@@ -90,21 +107,32 @@ void setup() {
     Serial.begin(921600);
     delay(2000); 
 
+    // 1. Najpierw włączamy Wi-Fi
+    WiFi.mode(WIFI_STA);
+    esp_wifi_set_ps(WIFI_PS_NONE);
+
+    // 2. Dopiero teraz odczytujemy MAC
+    Serial.print("MAC ODBIORNIKA TO: ");
+    Serial.println(WiFi.macAddress());
+
     Serial.println("# INFO: Rozruch systemu analizy CSI...");
     Serial.printf("# INFO: Kanał Wi-Fi: %d\n", WIFI_CHANNEL);
-    
-    // Inicjalizacja kolejki (bufor na wypadek spowolnienia portu szeregowego)
-    csi_queue = xQueueCreate(100, sizeof(csi_packet_t));
-    xTaskCreatePinnedToCore(serialPrintTask, "CSIDumper", 4096, NULL, 1, NULL, 0);
 
-    WiFi.mode(WIFI_STA);
-    esp_wifi_set_ps(WIFI_PS_NONE); // Wyłączenie trybu oszczędzania energii dla max wydajności
+    // Kolejka jest w stanie pomieścić 50 ramek
+    csi_queue = xQueueCreate(50, sizeof(csi_packet_t));
+    if (csi_queue == NULL) {
+        Serial.println("# ERROR: Brak pamięci RAM na utworzenie kolejki CSI!");
+        while (1) { delay(1000); } // Blokada przed crashem
+    }
+    
+    // 5. Uruchomienie zadania wysyłającego dane CSV (zoptymalizowanego)
+    xTaskCreatePinnedToCore(serialPrintTask, "CSIDumper", 4096, NULL, 1, NULL, 0);
 
     // Wymuszenie trybu Promiscuous (nasłuch)
     esp_wifi_set_promiscuous(true);
     esp_wifi_set_channel(WIFI_CHANNEL, WIFI_SECOND_CHAN_NONE);
 
-    // Nowoczesna inicjalizacja struktury konfiguracji CSI (bez użycia przestarzałego memset)
+    // Nowoczesna inicjalizacja struktury konfiguracji CSI
     const wifi_csi_config_t csi_config = {
         .lltf_en = true,
         .htltf_en = true,
