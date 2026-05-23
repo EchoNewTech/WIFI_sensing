@@ -1,4 +1,5 @@
 import serial
+import serial.tools.list_ports
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
@@ -10,9 +11,28 @@ import time
 # ==============================================================================
 # KONFIGURACJA
 # ==============================================================================
-PORT = 'COM7'  # Zmień na swój port
 BAUD_RATE = 921600
 NUM_SUBCARRIERS = 64 # Liczba podnośnych dla kanału 20MHz w 802.11n
+
+def get_port():
+    ports = serial.tools.list_ports.comports()
+    if not ports:
+        print("[ERROR] Nie znaleziono żadnych portów szeregowych. Upewnij się, że ESP32 jest podłączone.")
+        sys.exit(1)
+
+    print("Dostępne porty szeregowe:")
+    for i, port in enumerate(ports):
+        print(f"{i}: {port.device} - {port.description}")
+    try:
+        choice = input("Wybierz numer portu, do którego jest podłączone ESP32: ")
+        if 0 <= int(choice) < len(ports):
+            return ports[int(choice)].device
+        else:
+            raise ValueError
+    except (IndexError, ValueError):
+        print("[ERROR] Nieprawidłowy wybór portu.")
+        sys.exit(1)
+PORT = get_port()
 
 # Kolejka o rozmiarze 1 - przechowuje tylko najnowszą, poprawną klatkę danych CSI
 # Jest bezpieczna wielowątkowo (thread-safe)
