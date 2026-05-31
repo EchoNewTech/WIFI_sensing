@@ -2,37 +2,29 @@
 #include <esp_wifi.h>
 #include <freertos/queue.h>
 
-// ============================================================================
-// PARAMETRY EKSPERYMENTU (Konfiguracja Wi-Fi Sensing)
-// ============================================================================
+// PARAMETRY KONFIGURACYJNE EKSPERYMENTU (Konfiguracja Wi-Fi Sensing)
 const uint8_t TARGET_MAC[] = {0x68, 0x09, 0x47, 0x5D, 0x0E, 0x0C}; 
 const bool USE_MAC_FILTER = true; // True: odbiera tylko z TARGET_MAC, False: tryb promiscuous (wszystko)
-const uint8_t WIFI_CHANNEL = 13;  // Kanał radiowy (nadajnik i odbiornik muszą pracować na tym samym)
+const uint8_t WIFI_CHANNEL = 13;  // Wybrany kanał radiowy (nadajnik i odbiornik muszą pracować na tym samym)
 
-// Zgodnie ze standardem 802.11n (20MHz), sprzęt zwraca 64 podnośne OFDM. 
-// Każda podnośna to liczba zespolona (część rzeczywista i urojona -> 2 bajty).
+// Zgodnie ze standardem IEEE 802.11n dla szerokości kanału 20 MHz, maksymalna liczba podnośnych to 64, a każda podnośna to liczba zespolona (część rzeczywista i urojona). Dlatego maksymalna długość danych CSI to 128 bajtów (64 podnośnych x 2 bajty). Dla bezpieczeństwa i kompatybilności z różnymi konfiguracjami Wi-Fi, ustawiamy bufor na 256 bajtów, co pozwala na ewentualne dodatkowe informacje lub różne tryby pracy (np. 40 MHz, gdzie liczba podnośnych może być większa). 
 #define MAX_CSI_LEN 256 
 
 // Rozmiar bufora znakowego dla pojedynczej linii CSV
 #define UART_BUFFER_SIZE 2048 
 
-// ============================================================================
 // STRUKTURY DANYCH I KOLEJKI
-// ============================================================================
 typedef struct {
-    uint32_t timestamp;
-    int8_t rssi;
-    uint16_t len;
-    uint8_t mac[6];
-    int8_t csi_data[MAX_CSI_LEN];
+    uint32_t timestamp; // Czas w us od uruchomienia systemu
+    int8_t rssi; // Siła sygnału (RSSI) w dBm
+    uint16_t len; // Długość danych CSI (liczba podnośnych x 2)
+    uint8_t mac[6]; // Adres MAC nadajnika
+    int8_t csi_data[MAX_CSI_LEN]; // Dane CSI (zespolone, zakodowane jako pary bajtów: [Re, Im, Re, Im, ...])
 } csi_packet_t;
 
 QueueHandle_t csi_queue;
 
-// ============================================================================
-// FUNKCJE PRZERWAŃ I ZADAŃ (FreeRTOS)
-// ============================================================================
-
+// FUNKCJE PRZERWAŃ I ZADAŃ SYSTEMOWYCH (FreeRTOS)
 // Funkcja wywoływana sprzętowo po odebraniu ramki Wi-Fi zawierającej dane CSI
 void csi_callback(void *ctx, wifi_csi_info_t *data) {
     if (data == NULL || data->buf == NULL) return;
@@ -57,7 +49,7 @@ void csi_callback(void *ctx, wifi_csi_info_t *data) {
     memcpy(pkt.mac, data->mac, 6);
     memcpy(pkt.csi_data, data->buf, pkt.len);
 
-    // Przekazanie do kolejki bez blokowania przerwania (zabezpieczenie Watchdoga)
+    // Przekazanie do kolejki bez blokowania przerwania
     xQueueSend(csi_queue, &pkt, 0); 
 }
 
@@ -83,11 +75,10 @@ void serialPrintTask(void *pvParameters) {
                                pkt.mac[0], pkt.mac[1], pkt.mac[2], 
                                pkt.mac[3], pkt.mac[4], pkt.mac[5], pkt.len);
 
-            // Zrzut surowych podnośnych zespolonych
+            // Konwersja surowej macierzy podnośnych (część rzeczywista i urojona)
             for (int i = 0; i < pkt.len; i++) {
-                // Zabezpieczenie przed przepełnieniem bufora
                 if (UART_BUFFER_SIZE - offset < 8) {
-                    break; 
+                    break; // Zabezpieczenie przed przepełnieniem bufora
                 }
                 offset += snprintf(out_buf + offset, UART_BUFFER_SIZE - offset, ",%d", pkt.csi_data[i]);
             }
@@ -97,42 +88,37 @@ void serialPrintTask(void *pvParameters) {
         }
     }
     
-    free(out_buf); // Dla zachowania dobrych praktyk
+    free(out_buf); // Zwolnienie zasobów pamięciowych
 }
 
-// ============================================================================
-// INICJALIZACJA SYSTEMU
-// ============================================================================
 void setup() {
     Serial.begin(921600);
     delay(2000); 
 
-    // 1. Najpierw włączamy Wi-Fi
+    // Inicjalizacja interfejsu radiowego w trybie stacji (STA)
     WiFi.mode(WIFI_STA);
+    // Dezaktywacja mechanizmów oszczędzania energii w celu zapewnienia stabilności opóźnień (Jitter)
     esp_wifi_set_ps(WIFI_PS_NONE);
 
-    // 2. Dopiero teraz odczytujemy MAC
-    Serial.print("MAC ODBIORNIKA TO: ");
-    Serial.println(WiFi.macAddress());
+    Serial.println("# INFO: Inicjalizacja systemu akwizycji CSI.");
+    Serial.printf("# INFO: Identyfikator MAC modulu: %s\n", WiFi.macAddress().c_str());
+    Serial.printf("# INFO: Zdefiniowany kanal pracy: %d\n", WIFI_CHANNEL);
 
-    Serial.println("# INFO: Rozruch systemu analizy CSI...");
-    Serial.printf("# INFO: Kanał Wi-Fi: %d\n", WIFI_CHANNEL);
-
-    // Kolejka jest w stanie pomieścić 50 ramek
+    // Rejestracja kolejki FIFO do przechowywania odebranych danych CSI (50 pakietów, każdy o rozmiarze csi_packet_t)
     csi_queue = xQueueCreate(50, sizeof(csi_packet_t));
     if (csi_queue == NULL) {
         Serial.println("# ERROR: Brak pamięci RAM na utworzenie kolejki CSI!");
-        while (1) { delay(1000); } // Blokada przed crashem
+        while (1) { delay(1000); } // Przejście w stan wstrzymania w przypadku błędu krytycznego
     }
     
-    // 5. Uruchomienie zadania wysyłającego dane CSV (zoptymalizowanego)
+    // Tworzenie asynchronicznego zadania do obsługi strumienia UART
     xTaskCreatePinnedToCore(serialPrintTask, "CSIDumper", 4096, NULL, 1, NULL, 0);
 
-    // Wymuszenie trybu Promiscuous (nasłuch)
+    // Wymuszenie trybu Promiscuous do podsłuchu warstwy fizycznej Wi-Fi i odbierania danych CSI
     esp_wifi_set_promiscuous(true);
     esp_wifi_set_channel(WIFI_CHANNEL, WIFI_SECOND_CHAN_NONE);
 
-    // Nowoczesna inicjalizacja struktury konfiguracji CSI
+    // Definiowanie struktury parametrów ekstrakcji CSI
     const wifi_csi_config_t csi_config = {
         .lltf_en = true,
         .htltf_en = true,
@@ -145,18 +131,19 @@ void setup() {
     
     esp_err_t err = esp_wifi_set_csi_config(&csi_config);
     if (err != ESP_OK) {
-        Serial.printf("# ERROR: Błąd konfiguracji CSI: %d\n", err);
+        Serial.printf("# ERROR: Niepowodzenie konfiguracji parametrow CSI. Kod bledu:: %d\n", err);
     }
     
-    // Rejestracja callbacka i uruchomienie sprzętowego zbierania danych
+    // Rejestracja przerwania systemowego i uruchomienie nasłuchu CSI
     esp_wifi_set_csi_rx_cb(csi_callback, NULL);
     esp_wifi_set_csi(true);
     
-    Serial.println("# INFO: System gotowy. Czekam na pakiety...");
+    Serial.println("# INFO: System gotowy. Rozpoczeto oczekiwanie na transmisje...");
 }
 
 void loop() {
+    // Raportowanie stanu działania systemu
     // Znak '#' na początku pozwala skryptom w Pythonie ignorować te linie przy parsowaniu danych CSV.
-    Serial.println("# STATUS: Układ aktywny, oczekiwanie na dane...");
+    Serial.println("# STATUS: System aktywny. Modul oczekuje na pakiety.");
     delay(5000);
 }
