@@ -1,0 +1,34 @@
+dokumentacja płytki: 
+https://docs.espressif.com/projects/esp-idf/en/release-v4.3/esp32/hw-reference/esp32/get-started-devkitc.html
+
+proj z git:
+https://github.com/StevenMHernandez/ESP32-CSI-Tool
+
+umiejscowienie na stacjo:  C:\Users\gosia\Documents\PlatformIO\Projects\WIFI_sensing
+
+board
+
+nadajnik: https://allegro.pl/oferta/mikrokomputer-devkitc-esp-wroom-32u-cp2102-usb-c-antena-2-4g-18442710848?utm_feed=aa34192d-eee2-4419-9a9a-de66b9dfae24&utm_content=supercena&utm_source=google&utm_medium=cpc&utm_campaign=_elktrk_komputery_akcesoria_pla_ss_sc&ev_adgr=cc-akcesoria-sc-ss&ev_campaign_id=22365097569&gad_source=1&gad_campaignid=22365097569&gclid=CjwKCAjwwpDQBhAuEiwAa-4Wo23sOtO7qWUzWrbqA8z9lYEcyVV0wiJwsZA9jSN90duJqE_4T5lKoRoCkfcQAvD_BwE
+
+odbiornik: https://allegro.pl/oferta/imz-plytka-deweloperska-esp32-s3-n8r2-nie-zlutowana-17250046473
+
+https://www.purepc.pl/sygnal-wi-fi-zamiast-kamer-postep-w-wykrywaniu-obecnosci-czlowieka-za-pomoca-fal
+
+https://allegro.pl/oferta/gotowy-modul-zasilania-akumulatorowego-do-esp32-3-3v-oraz-5v-li-ion-18650-17849282099
+
+Literatura:
+O Wifi Sensing
+[1] Y. Ge et al., "Contactless WiFi Sensing and Monitoring for Future Healthcare - Emerging Trends, Challenges, and Opportunities," IEEE Reviews in Biomedical Engineering, vol. 16, pp. 171-191, 2023.
+[2] Y. Ma, G. Zhou, i S. Wang, "WiFi Sensing with Channel State Information: A Survey," ACM Computing Surveys, vol. 52, no. 3, maj 2020.
+[3] K. J. R. Liu, C. Wu, "Wireless AI: Wireless Sensing, Positioning, IoT, and Communications", Cambridge University Press, 2019. (wykorzystanie fal radiowych (w tym CSI) do wykrywania oddychania, ruchu i upadków)
+
+O mikrokontrolerach
+[4] I. Plauska, A. Liutkevičius, i A. Janavičiūtė, "Performance Evaluation of C/C++, MicroPython, Rust and TinyGo Programming Languages on ESP32 Microcontroller," Electronics, vol. 12, no. 1, p. 143, gru. 2022.
+
+O sieci Wi-Fi i standardzie 802.11n
+[5] E. Perahia, R. Stacey, "Next Generation Wireless LANs: 802.11n and 802.11ac", Cambridge University Press, 2013.
+[6] A. Goldsmith, "Wireless Communications", Cambridge University Press, 2005.
+
+O przetwarzaniu sygnałów i analizie danych
+[7] T. P. Zieliński, "Cyfrowe przetwarzanie sygnałów: od teorii do zastosowań", Wydawnictwa Komunikacji i Łączności WKŁ, 2014.
+[8] W. McKinney, "Python for Data Analysis: Data Wrangling with Pandas, NumPy, and IPython", O'Reilly Media, 2022.
