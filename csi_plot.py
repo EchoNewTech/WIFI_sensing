@@ -11,8 +11,6 @@ import csv
 from datetime import datetime
 
 # KONFIGURACJA
-<<<<<<< HEAD
-# ==============================================================================
 BAUD_RATE = 921600
 NUM_SUBCARRIERS = 64 # Liczba podnośnych dla kanału 20MHz w 802.11n
 
@@ -37,14 +35,12 @@ def get_port():
 PORT = get_port()
 
 # Kolejka o rozmiarze 1 - przechowuje tylko najnowszą, poprawną klatkę danych CSI
-# Jest bezpieczna wielowątkowo (thread-safe)
-=======
+# Jest bezpieczna wielowątkowo (thread-safe), ponieważ jest używana tylko do przechowywania jednej klatki danych do rysowania wykresu
 PORT = 'COM7'  # Zmień na swój port
 BAUD_RATE = 921600
 NUM_SUBCARRIERS = 64 # Liczba podnośnych dla kanału 20MHz w 802.11n
 
 # Kolejka o rozmiarze 1 - przechowuje tylko najnowszą klatkę do rysowania wykresu
->>>>>>> d847cc5 (korekty)
 latest_data = deque(maxlen=1)
 is_running = True
 
