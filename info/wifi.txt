@@ -1,3 +1,5 @@
+wykres csi_plot.py to profil podnośnych w danej chwili
+
 dokumentacja płytki: 
 https://docs.espressif.com/projects/esp-idf/en/release-v4.3/esp32/hw-reference/esp32/get-started-devkitc.html
 
