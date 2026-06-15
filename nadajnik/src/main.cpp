@@ -34,7 +34,7 @@ void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
 
 void txTask(void *pvParameters) {
     TickType_t lastWakeTime = xTaskGetTickCount();
-    const TickType_t freq = 10 / portTICK_PERIOD_MS; // 100 Hz
+    const TickType_t freq = 50 / portTICK_PERIOD_MS; // 20 Hz
 
     strcpy(tx_data.payload, "CSI_TX");
 

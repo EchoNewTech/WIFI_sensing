@@ -22,7 +22,6 @@ void csi_callback(void *ctx, wifi_csi_info_t *data) {
     if (!data || !data->buf) return;
 
     if (USE_MAC_FILTER) {
-        // Szybkie porównanie pamięci zamiast ręcznej pętli for
         if (memcmp(data->mac, TARGET_MAC, 6) != 0) return;
     }
 
@@ -34,30 +33,39 @@ void csi_callback(void *ctx, wifi_csi_info_t *data) {
     memcpy(pkt.mac, data->mac, 6);
     memcpy(pkt.csi_data, data->buf, pkt.len);
 
-    // Przekazanie do kolejki bez blokowania wątku obsługi Wi-Fi
     xQueueSend(csi_queue, &pkt, 0); 
 }
 
+// Zmodyfikowane zadanie: Używamy dużego bufora RAM zamiast "strzelania" pojedynczymi znakami
 void serialPrintTask(void *pvParameters) {
     csi_packet_t pkt;
+    char buffer[2048]; // Potężny bufor, który pomieści całą paczkę danych CSI
+    
     for(;;) {
         if (xQueueReceive(csi_queue, &pkt, portMAX_DELAY)) {
-            Serial.printf("CSI,%u,%d,%02X:%02X:%02X:%02X:%02X:%02X,%u", 
+            
+            // Krok 1: Wrzucenie nagłówka do bufora
+            int offset = snprintf(buffer, sizeof(buffer), "CSI,%u,%d,%02X:%02X:%02X:%02X:%02X:%02X,%u", 
                           pkt.timestamp, pkt.rssi,
                           pkt.mac[0], pkt.mac[1], pkt.mac[2], 
                           pkt.mac[3], pkt.mac[4], pkt.mac[5], 
                           pkt.len);
             
+            // Krok 2: Doklejenie podnośnych do bufora w pętli (bardzo szybka operacja na RAMie)
             for (int i = 0; i < pkt.len; i++) {
-                Serial.printf(",%d", pkt.csi_data[i]);
+                if (offset < sizeof(buffer) - 10) { // Zabezpieczenie przed przepełnieniem
+                    offset += snprintf(buffer + offset, sizeof(buffer) - offset, ",%d", pkt.csi_data[i]);
+                }
             }
-            Serial.println();
+            
+            // Krok 3: Dodanie znaku nowej linii i wysłanie całej "paczki" na raz kablem USB
+            snprintf(buffer + offset, sizeof(buffer) - offset, "\n");
+            Serial.print(buffer);
         }
     }
 }
 
 void setup() {
-    // Wysoki Baudrate zapobiega przepełnieniu bufora przy dużej ilości danych
     Serial.begin(921600);
 
     csi_queue = xQueueCreate(100, sizeof(csi_packet_t));
