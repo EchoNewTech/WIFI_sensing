@@ -15,22 +15,12 @@ BAUDRATE = 921600       # Musi zgadzać się z nadajnikiem/odbiornikiem
 SUBCARRIERS = 64        # Całkowita ilość podnośnych sprzętowych (ESP32)
 HISTORY_LEN = 100       # Ostatnie 100 pakietów na heatmapie
 
-# --- FILTRACJA PODNOŚNYCH ---
-# Definiujemy indeksy "martwych" podnośnych na podstawie fizyki sygnału OFDM:
-# - Środek pasma (DC + przyległe): zazwyczaj indeksy od 27 do 37
-# - Pasma ochronne (Guard bands): krawędzie 0, 1, 2 oraz 61, 62, 63
-NULL_INDICES = [0, 1, 2] + list(range(27, 38)) + [61, 62, 63]
-
-# Obliczamy tylko TE podnośne, które chcemy analizować i zapisać
-ACTIVE_INDICES = [i for i in range(SUBCARRIERS) if i not in NULL_INDICES]
-NUM_ACTIVE = len(ACTIVE_INDICES) # Powinno wyjść około 48 użytecznych podnośnych
-
 # ==============================================================================
 # ZMIENNE GLOBALNE I BLOKADY (DLA CZASU RZECZYWISTEGO)
 # ==============================================================================
 data_lock = threading.Lock()
-heatmap_data = np.zeros((NUM_ACTIVE, HISTORY_LEN))
-current_amplitudes = np.zeros(NUM_ACTIVE)
+heatmap_data = np.zeros((SUBCARRIERS, HISTORY_LEN))
+current_amplitudes = np.zeros(SUBCARRIERS)
 csv_history = []
 is_running = True
 
@@ -63,7 +53,7 @@ def serial_thread_func(port_name):
     try:
         ser = serial.Serial(port_name, BAUDRATE, timeout=0.1)
         print(f"\n[INFO] Połączono z {port_name} ({BAUDRATE} bps). Nasłuchiwanie w czasie rzeczywistym...")
-        print(f"[INFO] Filtrowanie włączone. Zapisuję {NUM_ACTIVE} z 64 podnośnych.")
+        print(f"[INFO] Wyświetlam wszystkie 64 podnośne OFDM.")
     except Exception as e:
         print(f"\n[BŁĄD] Nie można otworzyć portu {port_name}: {e}")
         is_running = False
@@ -94,17 +84,14 @@ def serial_thread_func(port_name):
                         Q = csi_raw[i+1]
                         raw_amps[i // 2] = np.sqrt(I**2 + Q**2)
                     
-                    # WYCIĘCIE TYLKO AKTYWNYCH PODNOŚNYCH
-                    filtered_amps = raw_amps[ACTIVE_INDICES]
-                    
                     # --- BEZPIECZNA AKTUALIZACJA DANYCH GUI ---
                     with data_lock:
-                        current_amplitudes = filtered_amps
+                        current_amplitudes = raw_amps
                         heatmap_data = np.roll(heatmap_data, -1, axis=1)
-                        heatmap_data[:, -1] = filtered_amps
+                        heatmap_data[:, -1] = raw_amps
                     
-                    # Zapis do historii CSV (Tylko odfiltrowane podnośne)
-                    csv_history.append([timestamp, rssi, mac] + filtered_amps.tolist())
+                    # Zapis do historii CSV
+                    csv_history.append([timestamp, rssi, mac] + raw_amps.tolist())
                     
         except Exception:
             pass
@@ -114,19 +101,18 @@ def serial_thread_func(port_name):
     print("[INFO] Port szeregowy zamknięty.")
 
 def save_to_csv():
-    """Eksportuje przefiltrowane dane do pliku po zakończeniu działania aplikacji."""
+    """Eksportuje dane do pliku po zakończeniu działania aplikacji."""
     if not csv_history:
         print("[INFO] Brak danych do zapisania w CSV.")
         return
         
-    filename = f"csi_history_filtered_{int(time.time())}.csv"
+    filename = f"csi_history_full_{int(time.time())}.csv"
     print(f"\n[INFO] Zapisuję {len(csv_history)} pakietów do {filename}...")
     
     try:
         with open(filename, mode='w', newline='') as file:
             writer = csv.writer(file)
-            # Nagłówki zawierają oryginalne indeksy podnośnych (np. Sub_3, Sub_4...)
-            headers = ["Timestamp(us)", "RSSI", "MAC"] + [f"Sub_{i}" for i in ACTIVE_INDICES]
+            headers = ["Timestamp(us)", "RSSI", "MAC"] + [f"Sub_{i}" for i in range(SUBCARRIERS)]
             writer.writerow(headers)
             writer.writerows(csv_history)
         print(f"[SUKCES] Dane zapisane. Gotowe do analizy.")
@@ -146,22 +132,22 @@ def main():
 
     # --- KONFIGURACJA GUI (MATPLOTLIB) ---
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 8))
-    fig.canvas.manager.set_window_title('Projekt Wi-Fi Sensing - Przefiltrowane CSI')
+    fig.canvas.manager.set_window_title('Projekt Wi-Fi Sensing - ESP32 CSI (REAL-TIME)')
 
     # Wykres 1: Linia
-    line, = ax1.plot(range(NUM_ACTIVE), np.zeros(NUM_ACTIVE), color='blue', linewidth=2)
-    ax1.set_title("Amplituda aktywnych podnośnych sygnału OFDM")
-    ax1.set_xlabel("Kolejne aktywne podnośne (Pominięto strefy Guard i DC)")
-    ax1.set_ylabel("Amplituda")
-    ax1.set_xlim(0, NUM_ACTIVE - 1)
+    line, = ax1.plot(range(SUBCARRIERS), np.zeros(SUBCARRIERS), color='blue', linewidth=2)
+    ax1.set_title("Amplituda CSI - Przekrój częstotliwościowy sygnału")
+    ax1.set_xlabel("Indeks podnośnej (0 - 63)")
+    ax1.set_ylabel("Amplituda (Moduł z danych I/Q)")
+    ax1.set_xlim(0, SUBCARRIERS - 1)
     ax1.set_ylim(0, 40)
     ax1.grid(True)
 
     # Wykres 2: Heatmapa
     im = ax2.imshow(heatmap_data, aspect='auto', cmap='viridis', origin='lower', vmin=0, vmax=40)
-    ax2.set_title("Heatmapa wyczyszczonego CSI (Czas vs Aktywne Częstotliwości)")
+    ax2.set_title("Heatmapa CSI (Czas vs Częstotliwość)")
     ax2.set_xlabel("Czas (Ostatnie 100 pakietów)")
-    ax2.set_ylabel("Kolejne aktywne podnośne")
+    ax2.set_ylabel("Indeks podnośnej (0 - 63)")
     fig.colorbar(im, ax=ax2, label="Amplituda")
 
     def update(frame):
