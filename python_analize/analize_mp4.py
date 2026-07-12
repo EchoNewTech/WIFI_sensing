@@ -50,7 +50,7 @@ class VideoWriterThread(threading.Thread):
                 frame = self.frame_queue.get(timeout=0.5)
                 if self.writer is None:
                     h, w, _ = frame.shape
-                    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                    fourcc = cv2.VideoWriter_fourcc(*'XVID')
                     self.writer = cv2.VideoWriter(self.filename, fourcc, self.fps, (w, h))
                 self.writer.write(frame)
             except queue.Empty:
@@ -150,7 +150,7 @@ class CSIDashboard(QtWidgets.QMainWindow):
 
         self.record_fps = 10
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.video_thread = VideoWriterThread(f"csi_{timestamp}.mp4", self.record_fps)
+        self.video_thread = VideoWriterThread(f"csi_{timestamp}.avi", self.record_fps)
         self.video_thread.start()
         self.record_size = None
         
@@ -239,6 +239,8 @@ class CSIDashboard(QtWidgets.QMainWindow):
         self.video_thread.frame_queue.put(frame)
 
     def closeEvent(self, event):
+        print("Zamykanie aplikacji...")
+        self.timer.stop()
         self.video_thread.stop()
         event.accept()
 
