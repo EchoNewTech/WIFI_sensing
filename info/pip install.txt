@@ -1,0 +1,7 @@
+pip install pyqt5 numpy opencv-python pyserial pyqtgraph
+
+pyqt5 - do interfejsu graficznego 
+pyqtgraph - do rysowania wykresów na żywo (szybsza niż matplotlib, co jest kluczowe przy 30 ramkach/s)
+pyserial - używana do komunikacji z portem COM urządzenia ESP (import serial)
+opencv-python - konwersja obrazu z interfejsu na mp4 (import cv2)
+numpy - operacje matematyczne na tablicach (amplituda, wariancja sygnału)
