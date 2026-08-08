@@ -30,11 +30,6 @@ Aby system działał z optymalną wydajnością, zaprojektowano go pod konkretny
 4. Wgraj kod `receiver` na ESP32-S3 (Pamiętaj o ustawieniu USB CDC On Boot na Enabled/Disabled w zależności od używanego portu w środowisku Arduino).
 
 ### 2. Uruchomienie aplikacji Python
-Do poprawnego działania skryptu analitycznego wymagany jest Python 3.8+.
-
-# Klonowanie repozytorium
-git clone https://github.com/EchoNewTech/WIFI_sensing.git
-cd WIFI_sensing/python_dashboard
 
 # (Opcjonalnie) Tworzenie wirtualnego środowiska
 python -m venv venv
