@@ -1,0 +1,8 @@
+Prompt do wielodrogowości
+A clean, professional technical diagram illustrating indoor multipath Wi-Fi propagation for an engineering thesis. The perspective is an isometric 3D cutaway view of a simplified, enclosed room with white walls and light wood flooring. On the left wall, there is a stylized Wi-Fi router labeled "Nadajnik (Tx)". On the right side, on a simple desk, there is a open laptop labeled "Odbiornik (Rx)". Near the center of the room, a human figure stands, labeled "Człowiek".
+Signal paths are visualized as colorful arrows : 1. One red straight arrow connects Tx directly to Rx, labeled "Sygnał bezpośredni (LOS)". 2. Several dashed purple arrows show non-line-of-sight (NLOS) paths:
+Path A: Tx -> Ceiling -> Rx.
+Path B: Tx -> Back Wall -> Rx.
+Path C: Tx -> Human Figure -> Rx.
+The overall style is minimalist and clean, using a white background suitable for inclusion in a document. All Polish text labels are legible and use a clear font. The room has minimal furniture (just the desk and a chair) to keep the focus on the wave propagation.
+https://lovable.dev/projects/d7a5fd0e-cb06-438f-8403-2494080b32f4?magic_link=mc_99fde765-0f7e-4f0e-ae91-b42e6255eec5
