@@ -4,6 +4,9 @@ CSI Studio – odczyt COM, odtwarzanie CSV, analiza offline.
 """
 
 from __future__ import annotations
+import os
+
+os.environ["QT_QPA_PLATFORM"] = "xcb"
 
 import csv
 import queue
@@ -27,7 +30,17 @@ NUM_SUBCARRIERS = 64
 HISTORY_LEN = 100
 PACKET_INTERVAL_S = 0.05
 VARIANCE_WINDOW = 20
-DATA_DIR = Path(__file__).resolve().parent / "data"
+import sys
+from pathlib import Path
+
+if getattr(sys, 'frozen', False):
+    # Aplikacja uruchomiona ze skompilowanego pliku .exe
+    BASE_DIR = Path(sys.executable).parent
+else:
+    # Aplikacja uruchomiona jako zwykły skrypt .py
+    BASE_DIR = Path(__file__).resolve().parent
+
+DATA_DIR = BASE_DIR / "data"
 CSV_HEADER = ["Timestamp_us", "RSSI", "MAC"] + [
     f"Subcarrier_{i}" for i in range(NUM_SUBCARRIERS)
 ]
@@ -520,13 +533,12 @@ class OfflineSpectrogramWindow(StudioWindow):
         var = variance_series(amps)
         t0, t1 = float(time_s[0]), float(time_s[-1]) or PACKET_INTERVAL_S
 
-        self.top.addWidget(
-            QtWidgets.QLabel(
+        info_label = QtWidgets.QLabel(
                 f"Pakietów: <b>{n}</b> &nbsp;|&nbsp; "
                 f"czas ≈ <b>{t1:.1f} s</b> &nbsp;|&nbsp; "
                 f"okno wariancji: {VARIANCE_WINDOW}"
-            )
         )
+        self.top.addWidget(info_label)
         self.top.addStretch(1)
 
         fig = Figure(figsize=(12, 8), constrained_layout=False)
@@ -557,7 +569,14 @@ class OfflineSpectrogramWindow(StudioWindow):
         ax2.grid(True, alpha=0.3)
         ax2.set_ylim(0, max(5.0, float(var.max()) * 1.15))
         ax2.set_xlim(t0, t1)
-        self.root.addWidget(FigureCanvas(fig))
+        canvas = FigureCanvas(fig)
+        
+        # Wymuszamy, aby canvas Matplotlib rozciągał się, wypełniając dostępne miejsce w oknie
+        canvas.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        canvas.updateGeometry()
+
+        # Dodajemy z parametrem stretch=1, aby główny układ dał temu widgetowi całą pozostałą wysokość
+        self.root.addWidget(canvas, stretch=1)
 
 
 # ---------------------------------------------------------------------------
