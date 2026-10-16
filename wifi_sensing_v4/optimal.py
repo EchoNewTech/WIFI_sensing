@@ -4,10 +4,6 @@ CSI Studio – odczyt COM, odtwarzanie CSV, analiza offline.
 """
 
 from __future__ import annotations
-import os
-
-os.environ["QT_QPA_PLATFORM"] = "xcb"
-
 import csv
 import queue
 import sys
