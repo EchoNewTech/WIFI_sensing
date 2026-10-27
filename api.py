@@ -45,32 +45,31 @@ def variance_of(window: np.ndarray) -> float:
 
 
 def variance_series(amps: np.ndarray) -> np.ndarray:
-    return np.array(
-        [
-            variance_of(amps[max(0, i - VARIANCE_WINDOW + 1) : i + 1])
-            for i in range(len(amps))
-        ]
-    )
+    if len(amps) == 0:
+        return np.array([])
+    if len(amps) < VARIANCE_WINDOW:
+        return np.array([float(np.mean(np.var(amps[: i + 1], axis=0))) for i in range(len(amps))])
+        
+    # Bezpętlowa wariancja okna przesuwnego 
+    padded = np.pad(amps, ((VARIANCE_WINDOW - 1, 0), (0, 0)), mode='edge')
+    windows = np.lib.stride_tricks.sliding_window_view(padded, window_shape=VARIANCE_WINDOW, axis=0)
+    return np.mean(np.var(windows, axis=2), axis=1)
 
 
 def load_csi_csv(path: str) -> tuple[np.ndarray, np.ndarray]:
-    amps: list[np.ndarray] = []
-    rssi: list[int] = []
-    with open(path, encoding="utf-8", newline="") as csv_file:
-        rows = csv.reader(csv_file)
-        next(rows, None)
-        for row in rows:
-            try:
-                amp = np.array(row[3 : 3 + NUM_SUBCARRIERS], dtype=float)
-                if amp.size != NUM_SUBCARRIERS:
-                    continue
-                amps.append(amp)
-                rssi.append(int(row[1]))
-            except (ValueError, IndexError):
-                continue
-    if not amps:
+    try:
+        # Ominięcie nagłówka i pobranie kolumn: RSSI(1), i podnośnych (3 do 66)
+        cols = (1,) + tuple(range(3, 3 + NUM_SUBCARRIERS))
+        data = np.genfromtxt(path, delimiter=',', skip_header=1, usecols=cols, invalid_raise=False)
+        
+        if data.size == 0 or data.ndim < 2:
+            return np.zeros((0, NUM_SUBCARRIERS)), np.zeros(0, dtype=int)
+            
+        rssi = data[:, 0].astype(int)
+        amps = data[:, 1:]
+        return amps, rssi
+    except Exception:
         return np.zeros((0, NUM_SUBCARRIERS)), np.zeros(0, dtype=int)
-    return np.stack(amps), np.asarray(rssi, dtype=int)
 
 
 def parse_csi_line(raw: str) -> tuple[str, int, str, np.ndarray] | None:
@@ -469,18 +468,29 @@ class CSIDashboard(StudioWindow):
         )
         self.lbl_rssi.setText(text)
 
+    def _push(self, amp: np.ndarray) -> None:
+        # Zamiast np.roll nadpisujemy tablicę cyklicznie
+        if not hasattr(self, '_ptr'):
+            self._ptr = 0
+            
+        self.history[self._ptr] = amp
+        rolled_history = np.roll(self.history, -self._ptr - 1, axis=0)
+        
+        self.var_history = np.roll(self.var_history, -1)
+        self.var_history[-1] = float(np.mean(np.var(rolled_history[-VARIANCE_WINDOW:], axis=0)))
+        
+        # Zapisanie historii do wyświetlenia
+        self._display_history = rolled_history
+        self._ptr = (self._ptr + 1) % HISTORY_LEN
+        
     def _redraw(self, amp: np.ndarray, rssi: int | None) -> None:
         self.curve_amp.setData(amp)
-        self.image_item.setImage(self.history, autoLevels=False)
+        # Używamy zrolowanej kopii tylko do rysowania
+        display_data = getattr(self, '_display_history', self.history)
+        self.image_item.setImage(display_data, autoLevels=False)
         self.curve_var.setData(self.var_history)
         self.plot_var.setYRange(0, max(5.0, float(self.var_history.max()) * 1.15), padding=0)
         self._set_rssi(rssi)
-
-    def _push(self, amp: np.ndarray) -> None:
-        self.history = np.roll(self.history, -1, axis=0)
-        self.history[-1] = amp
-        self.var_history = np.roll(self.var_history, -1)
-        self.var_history[-1] = variance_of(self.history[-VARIANCE_WINDOW:])
 
     def _on_timer(self) -> None:
         latest = None
