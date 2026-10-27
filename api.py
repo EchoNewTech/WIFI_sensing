@@ -530,7 +530,6 @@ class CustomToolbar(NavigationToolbar2QT):
         if hasattr(self.main_window, '_export_csv'):
             self.main_window._export_csv()
 
-    # DODANY BRAKUJĄCY KOD PONIŻEJ:
     def center_view(self, *args):
         if hasattr(self.main_window, '_center_view'):
             self.main_window._center_view()
@@ -601,13 +600,16 @@ class OfflineSpectrogramWindow(StudioWindow):
         self.ax2 = self.fig.add_subplot(gs[2, 0], sharex=self.ax1) 
 
         # 1. Minimapa
-        ds = max(1, self.n_packets // 1500) # dynamiczny downsampling, żeby nie zamulać na gigantycznych plikach
+        ds = max(1, self.n_packets // 1500)
         self.ax3.plot(self.time_s[::ds], self.var[::ds], color="dimgray", linewidth=1.0)
         self.ax3.fill_between(self.time_s[::ds], self.var[::ds], color="gray", alpha=0.4)
         self.ax3.set_xlim(0, self.total_time)
         self.ax3.set_ylim(0, max(5.0, float(self.var.max()) * 1.15))
         self.ax3.set_yticks([]) 
         self.ax3.set_title("Minimapa całego nagrania (Kliknij lub przeciągnij, aby przenieść)")
+        
+        # BLOKADA PRZESUWANIA MINIMAPY:
+        self.ax3.set_navigate(False)
         
         self.view_span = patches.Rectangle((0, 0), self.window_size, self.ax3.get_ylim()[1], color='dodgerblue', alpha=0.4)
         self.ax3.add_patch(self.view_span)
@@ -759,19 +761,23 @@ class OfflineSpectrogramWindow(StudioWindow):
         self._is_updating = False
 
     def _center_view(self):
-        """Przywraca domyślne granice osi Y (naprawia przesunięcie w pionie) i zachowuje aktualny czas."""
-        # 1. Reset osi Y dla spektrogramu (od 0 do 64 podnośnych)
+        """Przywraca domyślne granice osi Y i zachowuje aktualny czas, resetując również minimapę."""
+        # 1. Reset osi Y dla spektrogramu
         self.ax1.set_ylim(0, NUM_SUBCARRIERS)
         
-        # 2. Reset osi Y dla wariancji (od 0 do maksymalnej wartości wariancji)
-        self.ax2.set_ylim(0, max(5.0, float(self.var.max()) * 1.15))
+        # 2. Reset osi Y dla wariancji i minimapy
+        max_var = max(5.0, float(self.var.max()) * 1.15)
+        self.ax2.set_ylim(0, max_var)
+        self.ax3.set_ylim(0, max_var)
         
-        # 3. Zabezpieczenie osi X – zostajemy w tym samym oknie czasu, na które patrzy użytkownik
+        # 3. Zabezpieczenie osi X całego nagrania dla minimapy
+        self.ax3.set_xlim(0, self.total_time)
+        
+        # 4. Zabezpieczenie osi X dla aktualnego widoku
         t_start = self.current_time
         t_end = t_start + self.window_size
         self.ax1.set_xlim(t_start, t_end)
         
-        # 4. Odrysowanie naprawionych wykresów
         self.canvas.draw_idle()
 
 # ---------------------------------------------------------------------------
