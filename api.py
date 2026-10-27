@@ -34,7 +34,6 @@ CSV_HEADER = ["Timestamp_us", "RSSI", "MAC"] + [
     f"Subcarrier_{i}" for i in range(NUM_SUBCARRIERS)
 ]
 
-
 # ---------------------------------------------------------------------------
 # Dane
 # ---------------------------------------------------------------------------
@@ -42,7 +41,6 @@ def variance_of(window: np.ndarray) -> float:
     if len(window) < 2:
         return 0.0
     return float(np.mean(np.var(window, axis=0)))
-
 
 def variance_series(amps: np.ndarray) -> np.ndarray:
     if len(amps) == 0:
@@ -54,7 +52,6 @@ def variance_series(amps: np.ndarray) -> np.ndarray:
     padded = np.pad(amps, ((VARIANCE_WINDOW - 1, 0), (0, 0)), mode='edge')
     windows = np.lib.stride_tricks.sliding_window_view(padded, window_shape=VARIANCE_WINDOW, axis=0)
     return np.mean(np.var(windows, axis=2), axis=1)
-
 
 def load_csi_csv(path: str) -> tuple[np.ndarray, np.ndarray]:
     try:
@@ -70,7 +67,6 @@ def load_csi_csv(path: str) -> tuple[np.ndarray, np.ndarray]:
         return amps, rssi
     except Exception:
         return np.zeros((0, NUM_SUBCARRIERS)), np.zeros(0, dtype=int)
-
 
 def parse_csi_line(raw: str) -> tuple[str, int, str, np.ndarray] | None:
     if not raw.startswith("CSI,"):
@@ -91,14 +87,12 @@ def parse_csi_line(raw: str) -> tuple[str, int, str, np.ndarray] | None:
     except ValueError:
         return None
 
-
 def drain_queue(q: queue.Queue) -> None:
     while True:
         try:
             q.get_nowait()
         except queue.Empty:
             return
-
 
 # ---------------------------------------------------------------------------
 # UI – drobne klocki
@@ -109,7 +103,6 @@ def add_button(layout, text: str, slot, min_height: int | None = None) -> None:
         btn.setMinimumHeight(min_height)
     btn.clicked.connect(slot)
     layout.addWidget(btn)
-
 
 def make_back_button(on_back) -> QtWidgets.QToolButton:
     btn = QtWidgets.QToolButton()
@@ -124,7 +117,6 @@ def make_back_button(on_back) -> QtWidgets.QToolButton:
     )
     btn.clicked.connect(on_back)
     return btn
-
 
 def make_plot(
     title: str,
@@ -146,17 +138,14 @@ def make_plot(
         plot.showGrid(x=True, y=True, alpha=0.3)
     return plot
 
-
 def pick_csv(parent, title: str) -> str:
     path, _ = QtWidgets.QFileDialog.getOpenFileName(
         parent, title, str(DATA_DIR), "CSV (*.csv);;Wszystkie (*.*)"
     )
     return path
 
-
 def show_error(parent, message: str) -> None:
     QtWidgets.QMessageBox.critical(parent, "Błąd", message)
-
 
 class StudioWindow(QtWidgets.QMainWindow):
     """Wspólny szkielet: strzałka wstecz + layout."""
@@ -176,7 +165,6 @@ class StudioWindow(QtWidgets.QMainWindow):
         self.top.addSpacing(8)
         self.root.addLayout(self.top)
 
-
 # ---------------------------------------------------------------------------
 # Źródła
 # ---------------------------------------------------------------------------
@@ -188,7 +176,6 @@ class CSISource(threading.Thread):
 
     def stop(self) -> None:
         self.running = False
-
 
 class CSIDataReader(CSISource):
     def __init__(self, port: str, baud_rate: int, data_queue: queue.Queue):
@@ -222,7 +209,6 @@ class CSIDataReader(CSISource):
             except serial.SerialException as e:
                 print(f"Błąd portu szeregowego: {e}")
         print(f"Zapis sesji: {filepath}")
-
 
 class CSICSVPlayer(CSISource):
     def __init__(self, filepath: str, data_queue: queue.Queue):
@@ -296,7 +282,6 @@ class CSICSVPlayer(CSISource):
                 if self._seek_to is None:
                     self._index = idx + 1
             time.sleep(PACKET_INTERVAL_S)
-
 
 # ---------------------------------------------------------------------------
 # Dashboard
@@ -509,7 +494,6 @@ class CSIDashboard(StudioWindow):
         self.ui_timer.stop()
         event.accept()
 
-
 # ---------------------------------------------------------------------------
 # Analiza offline
 # ---------------------------------------------------------------------------
@@ -708,7 +692,7 @@ class OfflineSpectrogramWindow(StudioWindow):
         self.current_time = float(val)
         self._update_view()
 
-    # --- Nowa obsługa myszy na minimapie (drag & drop) ---
+    # Obsługa myszy na minimapie (drag & drop)
     def _on_mouse_press(self, event):
         if event.inaxes == self.ax3 and event.button == 1:
             self._is_dragging_minimap = True
@@ -724,7 +708,6 @@ class OfflineSpectrogramWindow(StudioWindow):
             # Optymalizacja: przesuwamy tylko jeśli zmiana jest zauważalna, unika lagów
             if abs(new_time - self.current_time) > (self.window_size * 0.02):
                 self._step(new_time - self.current_time)
-    # -----------------------------------------------------
 
     def _on_zoom_pan(self, ax):
         if self._is_updating:
@@ -819,7 +802,6 @@ class PortSelectionDialog(QtWidgets.QDialog):
         self.selected_port = self.combo.currentData()
         self.accept()
 
-
 class ModeDialog(QtWidgets.QDialog):
     LIVE, CSV, OFFLINE = "live", "csv", "offline"
 
@@ -856,7 +838,6 @@ class ModeDialog(QtWidgets.QDialog):
             self.mode, self.path = mode, path
             self.accept()
 
-
 def run_window(app: QtWidgets.QApplication, win: StudioWindow, worker: CSISource | None = None) -> bool:
     back_to_menu = False
 
@@ -873,7 +854,6 @@ def run_window(app: QtWidgets.QApplication, win: StudioWindow, worker: CSISource
         worker.join(timeout=2.0)
     win.close()
     return back_to_menu
-
 
 def main() -> int:
     pg.setConfigOption("background", "w")
@@ -906,7 +886,6 @@ def main() -> int:
 
         if not run_window(app, win, worker):
             return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
