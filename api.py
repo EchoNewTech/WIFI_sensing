@@ -17,8 +17,7 @@ from pathlib import Path
 import numpy as np
 import serial
 import serial.tools.list_ports
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas, NavigationToolbar2QT as NavigationToolbar
-from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas, NavigationToolbar2QT
 import matplotlib.patches as patches
 from matplotlib.figure import Figure
 import pyqtgraph as pg
@@ -29,7 +28,13 @@ NUM_SUBCARRIERS = 64
 HISTORY_LEN = 100
 PACKET_INTERVAL_S = 0.05
 VARIANCE_WINDOW = 20
-DATA_DIR = Path(__file__).resolve().parent / "data"
+if getattr(sys, 'frozen', False):
+    base_path = Path(sys.executable).parent
+else:
+    # Działa jako zwykły skrypt .py
+    base_path = Path(__file__).resolve().parent
+
+DATA_DIR = base_path / "data"
 CSV_HEADER = ["Timestamp_us", "RSSI", "MAC"] + [
     f"Subcarrier_{i}" for i in range(NUM_SUBCARRIERS)
 ]
