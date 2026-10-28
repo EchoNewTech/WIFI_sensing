@@ -536,6 +536,7 @@ class CustomToolbar(NavigationToolbar2QT):
 class OfflineSpectrogramWindow(StudioWindow):
     def __init__(self, file_path: str):
         super().__init__(Path(file_path).name, 1100, 850)
+        self.file_path = file_path
         try:
             self.amps, self.rssi = load_csi_csv(file_path)
         except Exception as e:
@@ -555,8 +556,6 @@ class OfflineSpectrogramWindow(StudioWindow):
         self.window_size = 60.0  
         self.step_size = 30.0    
         self._is_updating = False
-        
-        # Flagi do przeciągania na minimapie
         self._is_dragging_minimap = False
         
         self.setWindowTitle(f"Analiza offline – {Path(file_path).name}  ({self.n_packets} pakietów)")
@@ -605,21 +604,22 @@ class OfflineSpectrogramWindow(StudioWindow):
         self.ax3.set_xlim(0, self.total_time)
         self.ax3.set_ylim(0, max(5.0, float(self.var.max()) * 1.15))
         self.ax3.set_yticks([]) 
-        self.ax3.set_title("Minimapa całego nagrania (Kliknij lub przeciągnij, aby przenieść)")
-        
-        # BLOKADA PRZESUWANIA MINIMAPY:
+        self.ax3.set_title("Minimapa całego nagrania")
         self.ax3.set_navigate(False)
         
         self.view_span = patches.Rectangle((0, 0), self.window_size, self.ax3.get_ylim()[1], color='dodgerblue', alpha=0.4)
         self.ax3.add_patch(self.view_span)
 
-        # 2. Spektrogram
-        t0, t1 = 0.0, self.total_time
-        im = self.ax1.imshow(
-            self.amps.T, aspect="auto", cmap="turbo", origin="lower",
+        # 2. Spektrogram ZOPTYMALIZOWANY (ładuje tylko fragment 0-window_size)
+        t0 = 0.0
+        t1 = min(self.total_time, self.window_size)
+        idx_end = max(1, int(t1 / PACKET_INTERVAL_S))
+        
+        self.im = self.ax1.imshow(
+            self.amps[:idx_end].T, aspect="auto", cmap="turbo", origin="lower",
             extent=[t0, t1, 0, NUM_SUBCARRIERS], vmin=0, vmax=45, interpolation="nearest",
         )
-        self.fig.colorbar(im, cax=cax, label="Amplituda")
+        self.fig.colorbar(self.im, cax=cax, label="Amplituda")
         self.ax1.set_ylabel("Podnośne (0-63)")
         self.ax1.set_ylim(0, NUM_SUBCARRIERS)
         self.ax1.tick_params(labelbottom=False)
@@ -632,7 +632,6 @@ class OfflineSpectrogramWindow(StudioWindow):
         self.ax2.grid(True, alpha=0.3)
         self.ax2.set_ylim(0, max(5.0, float(self.var.max()) * 1.15))
 
-        # Zdarzenia Matplotlib
         self.ax1.callbacks.connect('xlim_changed', self._on_zoom_pan)
         self.fig.canvas.mpl_connect('button_press_event', self._on_mouse_press)
         self.fig.canvas.mpl_connect('button_release_event', self._on_mouse_release)
@@ -663,14 +662,32 @@ class OfflineSpectrogramWindow(StudioWindow):
         if not path:
             return
             
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(CSV_HEADER)
-            for i in range(idx_start, idx_end):
-                timestamp_us = int(i * PACKET_INTERVAL_S * 1_000_000)
-                writer.writerow([timestamp_us, self.rssi[i], "00:00:00:00:00:00"] + self.amps[i].tolist())
-        
-        QtWidgets.QMessageBox.information(self, "Eksport zakończony", f"Pomyślnie zapisano {idx_end - idx_start} pakietów.")
+        try:
+            # Otwieramy oryginalny plik, by przepisać dokładne linie (z prawdziwym MAC i timestampem)
+            with open(self.file_path, "r", encoding="utf-8", newline="") as f_in, \
+                 open(path, "w", encoding="utf-8", newline="") as f_out:
+                
+                reader = csv.reader(f_in)
+                writer = csv.writer(f_out)
+                
+                # Przepisujemy oryginalny nagłówek
+                header = next(reader, CSV_HEADER)
+                writer.writerow(header)
+                
+                # Przewijamy strumień ignorując pakiety przed naszym oknem
+                for _ in range(idx_start):
+                    next(reader, None)
+                    
+                # Zapisujemy tylko pakiety z widocznego okna
+                for _ in range(idx_end - idx_start):
+                    row = next(reader, None)
+                    if row:
+                        writer.writerow(row)
+                        
+            QtWidgets.QMessageBox.information(self, "Eksport zakończony", f"Pomyślnie zapisano {idx_end - idx_start} pakietów.")
+            
+        except Exception as e:
+            show_error(self, f"Wystąpił błąd podczas eksportu:\n{e}")
 
     def _update_slider_range(self):
         max_val = max(0, int(self.total_time - self.window_size))
@@ -697,7 +714,6 @@ class OfflineSpectrogramWindow(StudioWindow):
         self.current_time = float(val)
         self._update_view()
 
-    # Obsługa myszy na minimapie (drag & drop)
     def _on_mouse_press(self, event):
         if event.inaxes == self.ax3 and event.button == 1:
             self._is_dragging_minimap = True
@@ -710,7 +726,6 @@ class OfflineSpectrogramWindow(StudioWindow):
     def _on_mouse_move(self, event):
         if self._is_dragging_minimap and event.inaxes == self.ax3:
             new_time = event.xdata - (self.window_size / 2.0)
-            # Optymalizacja: przesuwamy tylko jeśli zmiana jest zauważalna, unika lagów
             if abs(new_time - self.current_time) > (self.window_size * 0.02):
                 self._step(new_time - self.current_time)
 
@@ -722,7 +737,6 @@ class OfflineSpectrogramWindow(StudioWindow):
         t_start = max(0.0, xlim[0])
         t_end = min(self.total_time, xlim[1])
         
-        # Blokujemy odświeżanie, jeśli zmiana pochodzi z mikro-drgań myszki
         if abs(self.current_time - t_start) < 0.1 and abs(self.window_size - (t_end - t_start)) < 0.1:
             return
             
@@ -733,14 +747,11 @@ class OfflineSpectrogramWindow(StudioWindow):
         self.slider.setValue(int(self.current_time))
         self.slider.blockSignals(False)
         
-        self._sync_minimap(t_start, self.window_size)
-        self.lbl_time.setText(f" Widok: <b>{t_start:.1f} s – {t_end:.1f} s</b>")
+        self._update_view()
 
     def _sync_minimap(self, start: float, width: float):
         self.view_span.set_x(start)
         self.view_span.set_width(width)
-        # draw_idle jest bardziej wydajne przy pętli zdarzeń niż surowe draw
-        self.canvas.draw_idle()
 
     def _update_view(self):
         self._is_updating = True 
@@ -752,26 +763,32 @@ class OfflineSpectrogramWindow(StudioWindow):
             t_end = self.total_time
             t_start = max(0.0, t_end - self.window_size)
 
+        idx_start = max(0, int(t_start / PACKET_INTERVAL_S))
+        idx_end = min(self.n_packets, int(t_end / PACKET_INTERVAL_S))
+        
+        if idx_end > idx_start:
+            slice_amps = self.amps[idx_start:idx_end]
+            self.im.set_data(slice_amps.T)
+            self.im.set_extent([t_start, t_end, 0, NUM_SUBCARRIERS])
+
         self.ax1.set_xlim(t_start, t_end)
         self._sync_minimap(t_start, self.window_size)
+        
+        self.ax3.set_title(f"Minimapa nagrania (Widok: {t_start:.1f} s – {t_end:.1f} s)")
         self.lbl_time.setText(f" Widok: <b>{t_start:.1f} s – {t_end:.1f} s</b> / {self.total_time:.1f} s")
         
         self._is_updating = False
+        self.canvas.draw_idle()
 
     def _center_view(self):
-        """Przywraca domyślne granice osi Y i zachowuje aktualny czas, resetując również minimapę."""
-        # 1. Reset osi Y dla spektrogramu
         self.ax1.set_ylim(0, NUM_SUBCARRIERS)
         
-        # 2. Reset osi Y dla wariancji i minimapy
         max_var = max(5.0, float(self.var.max()) * 1.15)
         self.ax2.set_ylim(0, max_var)
         self.ax3.set_ylim(0, max_var)
         
-        # 3. Zabezpieczenie osi X całego nagrania dla minimapy
         self.ax3.set_xlim(0, self.total_time)
         
-        # 4. Zabezpieczenie osi X dla aktualnego widoku
         t_start = self.current_time
         t_end = t_start + self.window_size
         self.ax1.set_xlim(t_start, t_end)
