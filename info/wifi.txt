@@ -5,6 +5,8 @@ https://docs.espressif.com/projects/esp-idf/en/release-v4.3/esp32/hw-reference/e
 
 proj z git:
 https://github.com/StevenMHernandez/ESP32-CSI-Tool
+https://github.com/NTUMARS/Awesome-WiFi-CSI-Sensing
+https://github.com/ruvnet/RuView/tree/main/firmware/esp32-csi-node
 
 umiejscowienie na stacjo:  C:\Users\gosia\Documents\PlatformIO\Projects\WIFI_sensing
 
