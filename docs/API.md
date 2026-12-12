@@ -1,4 +1,4 @@
-# CSI Studio (`analize.py`) version 3
+# Dokumentacja `api.py` – CSI Studio
 
 Jedna aplikacja Python do pracy z danymi CSI z odbiornika ESP32-S3:
 
@@ -7,7 +7,8 @@ Jedna aplikacja Python do pracy z danymi CSI z odbiornika ESP32-S3:
 - analiza offline (pełny spektrogram + wariancja amplitudy)
 - powrót do menu głównego przyciskiem wstecz
 
-Detekcja ruchu opiera się na **wariancji amplitudy** w przesuwnym oknie czasowym. Nie ma uczenia maszynowego.
+Detekcja ruchu opiera się na **wariancji amplitudy** w przesuwnym oknie czasowym.  
+Nie ma uczenia maszynowego.
 
 ---
 
@@ -15,9 +16,11 @@ Detekcja ruchu opiera się na **wariancji amplitudy** w przesuwnym oknie czasowy
 
 - Python 3.10+
 - Odbiornik ESP32-S3 wysyłający linie w formacie:
-  ```text
-  CSI,<timestamp_us>,<rssi>,<MAC>,<len>,<v0>,<v1>,...
-  ```
+
+```text
+CSI,<timestamp_us>,<rssi>,<MAC>,<len>,<v0>,<v1>,...
+```
+
 - Biblioteki:
 
 ```bash
@@ -29,14 +32,14 @@ pip install numpy pandas pyserial PyQt5 pyqtgraph matplotlib
 ## Uruchomienie
 
 ```bash
-python analize.py
+python api.py
 ```
 
 Po starcie pojawia się menu:
 
-1. **Port COM (na żywo + zapis CSV)** – wybór portu odbiornika, pomiar i zapis
-2. **Odtwarzanie pliku CSV** – wczytanie wcześniejszego nagrania
-3. **Analiza offline (spektrogram + wariancja)** – pełny przegląd zapisanego pliku
+1. **Port COM (na żywo + zapis CSV)** – wybór portu odbiornika, pomiar i zapis  
+2. **Odtwarzanie pliku CSV** – wczytanie wcześniejszego nagrania  
+3. **Analiza offline (spektrogram + wariancja)** – pełny przegląd zapisanego pliku  
 
 Nagrania CSV trafiają do folderu `data/` obok skryptu (folder tworzy się automatycznie).
 
@@ -45,16 +48,20 @@ Nagrania CSV trafiają do folderu `data/` obok skryptu (folder tworzy się autom
 ## Tryby działania
 
 ### 1. Live (port COM)
+
 - Odczyt ramek CSI z UART (921600 baud)
 - Na żywo: amplituda podnośnych, spektrogram (historia), wariancja
 - Równoległy zapis do `data/csi_YYYYMMDD_HHMMSS.csv`
+- Wyświetlanie aktualnego **RSSI** (kolorowy wskaźnik)
 
 ### 2. Odtwarzanie CSV
+
 - Sterowanie jak w odtwarzaczu wideo: Odtwarzaj / Pauza / Stop / ±1 pakiet / suwak
 - Te same wykresy co w trybie live
 - Po seek spektrogram i wariancja wypełniają się kontekstem wokół wybranej pozycji
 
 ### 3. Analiza offline
+
 - Wczytanie całego pliku CSV
 - Górny wykres: pełny spektrogram (czas × podnośne)
 - Dolny wykres: wariancja amplitudy w czasie (detektor ruchu)
@@ -63,28 +70,29 @@ Nagrania CSV trafiają do folderu `data/` obok skryptu (folder tworzy się autom
 
 ## Format CSV
 
-| Kolumna | Opis |
-|---------|------|
-| Timestamp_us | Znacznik czasu z ESP32 (µs) |
-| RSSI | Siła sygnału [dBm] (zapisywana, nie używana w detekcji) |
-| MAC | Adres MAC źródła |
-| Subcarrier_0 … Subcarrier_63 | Amplitudy 64 podnośnych |
+| Kolumna                    | Opis                                              |
+|----------------------------|---------------------------------------------------|
+| Timestamp_us               | Znacznik czasu z ESP32 (µs)                       |
+| RSSI                       | Siła sygnału [dBm] (diagnostyka, nie do detekcji) |
+| MAC                        | Adres MAC źródła                                  |
+| Subcarrier_0 … Subcarrier_63 | Amplitudy 64 podnośnych                         |
 
 Amplitudy liczone są z surowych I/Q: `sqrt(I² + Q²)`.
 
 ---
 
-## Parametry (początek pliku `analize.py`)
+## Parametry (początek pliku `api.py`)
 
 ```python
 BAUD_RATE = 921600
 NUM_SUBCARRIERS = 64
 HISTORY_LEN = 100          # długość historii na spektrogramie live
 PACKET_INTERVAL_S = 0.05   # założone 20 Hz przy odtwarzaniu
-VARIANCE_WINDOW = 10       # okno wariancji (liczba pakietów)
+VARIANCE_WINDOW = 20       # okno wariancji (liczba pakietów)
 ```
 
-Żeby wygładzić wykres wariancji, zwiększ `VARIANCE_WINDOW` (np. do 20).
+Żeby wygładzić wykres wariancji, zwiększ `VARIANCE_WINDOW` (np. do 30–40).  
+Żeby zwiększyć czułość – zmniejsz okno.
 
 ---
 
@@ -94,10 +102,22 @@ VARIANCE_WINDOW = 10       # okno wariancji (liczba pakietów)
 2. Amplituda każdej podnośnej: `hypot(real, imag)`.
 3. W trybie live / odtwarzania:
    - historia ostatnich `HISTORY_LEN` ramek → spektrogram
-   - wariancja po użytecznych podnośnych w oknie `VARIANCE_WINDOW` → wykres detektora
-4. Podnośne z bardzo małą amplitudą (null / DC) są pomijane przy liczeniu wariancji, gdy to możliwe.
+   - wariancja po podnośnych w oknie `VARIANCE_WINDOW` → wykres detektora
+4. Wariancja liczona jest jako średnia wariancji po podnośnych w oknie przesuwnym.
 
-RSSI jest zapisywane do CSV, ale **nie wpływa** na decyzję o ruchu.
+RSSI jest zapisywane do CSV i pokazywane w UI, ale **nie wpływa** na decyzję o ruchu.
+
+---
+
+## Wskaźnik RSSI
+
+W górnej części dashboardu:
+
+| Zakres RSSI   | Kolor     | Interpretacja      |
+|---------------|-----------|--------------------|
+| ≥ −60 dBm     | zielony   | dobry sygnał       |
+| ≥ −75 dBm     | pomarańczowy | średni          |
+| < −75 dBm     | czerwony  | słaby sygnał       |
 
 ---
 
@@ -117,10 +137,10 @@ Kody TX/RX powinny leżeć w katalogu `firmware/` projektu.
 
 ```
 katalog_ze_skryptem/
-├── analize.py
+├── api.py
 ├── README.md
 └── data/
-    └── csi_20260913_143022.csv   # przykładowe nagranie
+    └── csi_20261212_143022.csv   # przykładowe nagranie
 ```
 
 ---
@@ -128,7 +148,7 @@ katalog_ze_skryptem/
 ## Typowy przebieg pracy
 
 1. Wgraj firmware TX i RX, ustaw MAC-i i kanał 13.
-2. Uruchom `python analize.py` → tryb **1. Port COM**.
+2. Uruchom `python api.py` → tryb **1. Port COM**.
 3. Nagraj sekwencję (pusty pokój, potem ruch).
 4. Zamknij okno / wróć do menu.
 5. Wybierz **3. Analiza offline** i wskaż zapisany CSV.
@@ -141,3 +161,4 @@ katalog_ze_skryptem/
 - Ciemny poziomy pas na spektrogramie (okolice środkowych podnośnych) to zwykle null subcarriers / prążek DC – normalne dla surowego CSI z ESP32.
 - Przy starcie nagrania wariancja bywa wyższa (rozruch radia / pierwsze ramki).
 - Aplikacja nie filtruje fazy i nie stosuje ML – tylko amplituda i jej wariancja w czasie.
+- `api.py` jest aktualną, docelową wersją aplikacji (ewolucja z `analize_rssi.py` / v4).
